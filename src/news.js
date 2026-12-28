@@ -52,6 +52,11 @@ export const NEWS = [
     id: 6,
     text: 'PiRick now looks inside each download as it starts. One that turns out to hold a program, or nothing that can be played, is removed and another copy fetched in its place, and you are told when that happens.',
   },
+  {
+    id: 7,
+    when: (has) => has.backup,
+    text: 'PiRick has a backup for when its usual computer is busy, so it can still answer you then. An answer from the backup can take a few minutes. You do not have to keep the page open: it will be in the chat when you come back.',
+  },
 ];
 
 /**
@@ -60,7 +65,7 @@ export const NEWS = [
  * later finds PiRick as it is, and is told nothing.
  *
  * `has()` says what this PiRick has at the moment: `{ catalogue, personalities,
- * matches }`, the last being whether it corrects what Plex matches wrongly.
+ * backup, matches }`, the last being whether it corrects what Plex matches wrongly.
  */
 export function createNews({ db, has, entries = NEWS }) {
   const q = {

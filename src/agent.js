@@ -6,6 +6,9 @@ const MAX_NUDGES = 2;
 const MAX_CATCH_UP_NOTES = 10;
 const EMPTY_REPLY = "Sorry, I didn't catch that. Could you say it another way?";
 const STUCK_REPLY = "Sorry, I got in a muddle and didn't actually start anything. Could you ask me again?";
+const THINKING = 'Thinking…';
+// Said when a stand-in for the usual Ollama is asked, which may be a much slower machine.
+const THINKING_SLOWLY = 'Still thinking. This one may take a few minutes…';
 const QUESTION = /[?？]/;
 // Phrases that claim a download is under way: "I've started…", "it is downloading", "download has started".
 const CLAIM =
@@ -268,9 +271,12 @@ export function createAgent({ ollama, tools, conversation, settings, upkeep, ple
       });
       let nudges = 0;
       let retriedEmpty = false;
+      // An Ollama that lets this message down is not asked again until the next one.
+      const avoid = new Set();
+      let thinking = THINKING;
 
       for (let step = 0; ; step++) {
-        emit({ type: 'working', text: 'Thinking…' });
+        emit({ type: 'working', text: thinking });
         // After too many tool rounds, withhold the tools so the model has to answer.
         const canUseTools = step < MAX_TOOL_STEPS;
         // Until a download or a progress check has happened, a reply could be a
@@ -281,6 +287,12 @@ export function createAgent({ ollama, tools, conversation, settings, upkeep, ple
         const reply = await ollama.chat({
           messages,
           tools: canUseTools ? definitions : undefined,
+          avoid,
+          onBackup: () => {
+            if (thinking === THINKING_SLOWLY) return;
+            thinking = THINKING_SLOWLY;
+            emit({ type: 'working', text: thinking });
+          },
           onDelta: hold ? undefined : (delta) => emit({ type: 'delta', text: delta }),
         });
         if (!canUseTools) delete reply.tool_calls;

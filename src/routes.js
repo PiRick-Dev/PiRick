@@ -309,8 +309,23 @@ export function createApp({ config, auth, agent, conversation, tools, settings, 
     const plexProbe = plex.enabled ? probe(plex) : { off: true, detail: 'Not connected. Set PLEX_URL and PLEX_TOKEN to connect it.' };
     // So is the catalogue.
     const catalogueProbe = catalogue?.enabled ? probe(catalogue) : { off: true, detail: 'Switched off. Set CATALOGUE=on to use it.' };
-    const [ollamaStatus, jackettStatus, qbitStatus, plexStatus, catalogueStatus] = await Promise.all([probe(ollama), probe(jackett), probe(qbit), plexProbe, catalogueProbe]);
-    res.json({ ollama: ollamaStatus, jackett: jackettStatus, qbittorrent: qbitStatus, plex: plexStatus, catalogue: catalogueStatus });
+    const [ollamaStatus, backupStatuses, jackettStatus, qbitStatus, plexStatus, catalogueStatus] = await Promise.all([
+      probe(ollama),
+      Promise.all(ollama.backups.map(probe)),
+      probe(jackett),
+      probe(qbit),
+      plexProbe,
+      catalogueProbe,
+    ]);
+    res.json({
+      ollama: ollamaStatus,
+      // Only there when there are any, in the order they are tried.
+      ...(backupStatuses.length && { ollamaBackups: backupStatuses }),
+      jackett: jackettStatus,
+      qbittorrent: qbitStatus,
+      plex: plexStatus,
+      catalogue: catalogueStatus,
+    });
   });
 
   // Which build of PiRick this is: `{ commit, builtAt }`, both empty unless it runs from the published image.

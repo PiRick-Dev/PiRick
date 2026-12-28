@@ -1026,6 +1026,60 @@ test('an admin can see which build is running, when it is a published one', asyn
   assert.equal((await request('/api/admin/about', { cookie: null })).status, 401);
 });
 
+test('a request is seen through by the backup when the usual Ollama takes it and says nothing', async () => {
+  let ignored = 0;
+  const silent = await listen(async (req, res) => {
+    if (req.url === '/api/version') return json(res, { version: '0.0.0' });
+    if (req.url === '/api/tags') return json(res, { models: [{ name: 'test-model:latest' }] });
+    ignored += 1;
+  });
+  const [backupUrl, jackettUrl] = await Promise.all([listen(ollamaHandler), listen(jackettHandler)]);
+  const config = loadConfig({
+    OLLAMA_URL: silent,
+    OLLAMA_MODEL: 'test-model',
+    OLLAMA_BACKUP_URL: backupUrl,
+    OLLAMA_BACKUP_THINK: 'false',
+    JACKETT_URL: jackettUrl,
+    JACKETT_API_KEY: JACKETT_KEY,
+    JACKETT_RETRY_CACHED_EMPTY: 'false',
+    QBIT_URL: qbitAddress,
+    QBIT_USERNAME: 'qb-user',
+    QBIT_PASSWORD: 'qb-pass',
+  });
+  config.dbFile = ':memory:';
+  config.ollama.busyMs = 300;
+  const { app, auth } = build(config);
+  await auth.createUser('admin', 'admin-password', 'admin');
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  servers.push(server);
+  const send = (path, body, cookie) =>
+    fetch(`http://127.0.0.1:${server.address().port}${path}`, {
+      method: body ? 'POST' : 'GET',
+      headers: { 'X-PiRick': '1', 'Content-Type': 'application/json', ...(cookie && { Cookie: cookie }) },
+      body: body && JSON.stringify(body),
+    });
+  const cookie = (await send('/api/login', { username: 'admin', password: 'admin-password' })).headers.getSetCookie()[0].split(';')[0];
+  assert.equal((await send('/api/admin/libraries', { name: 'Movies', description: 'Films', savePath: '/media/Movies' }, cookie)).status, 201);
+
+  const before = seen.ollama.length;
+  const text = await (await send('/api/chat', { message: 'Can you get Big Buck Bunny?' }, cookie)).text();
+  const events = text.trim().split('\n').map((entry) => JSON.parse(entry));
+  assert.equal(events.at(-1).type, 'done');
+  assert.equal(events.filter((event) => event.type === 'delta').map((event) => event.text).join(''), 'Found it. Downloading **Big Buck Bunny** now.');
+  // The person hears once that this will take longer, and the page goes on saying so.
+  const working = events.filter((event) => event.type === 'working' && /hinking/.test(event.text)).map((event) => event.text);
+  assert.equal(working[0], 'Thinking…');
+  assert.ok(working.length > 2 && working.slice(1).every((said) => said === 'Still thinking. This one may take a few minutes…'), working.join(' | '));
+  // Search, download, answer: all three from the backup, and the silent one was only waited for once.
+  assert.deepEqual([seen.ollama.length - before, ignored], [3, 1]);
+  assert.ok(seen.ollama.slice(before).every((body) => body.think === false));
+
+  const status = await (await send('/api/admin/status', null, cookie)).json();
+  assert.match(status.ollama.detail, /^Model test-model is ready\. Passed over just now: Ollama at .+ took the request but had not begun to answer/);
+  assert.deepEqual(status.ollamaBackups, [{ ok: true, detail: 'Model test-model is ready' }]);
+});
+
 test('admins manage people; members cannot manage anything', async () => {
   const status = await getJson('/api/admin/status');
   assert.deepEqual(status, {

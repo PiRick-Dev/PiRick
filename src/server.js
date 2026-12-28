@@ -60,6 +60,7 @@ async function main() {
     log.info('PiRick is listening', {
       port: config.port,
       model: config.ollama.model,
+      backups: config.ollama.backups.length,
       plex: Boolean(config.plex.url && config.plex.token),
       catalogue: catalogue.enabled,
       build: config.build.commit.slice(0, 7) || 'not a published build',

@@ -159,7 +159,7 @@ async function runOnce(model, scenario, pass) {
     }
     const { trace, checks, ok, critical } = result;
     // Without Ollama there is nothing to measure, and recording failures would only mislead.
-    const down = trace.turns.find((turn) => /Cannot reach Ollama|is not available: run/.test(turn.error ?? ''));
+    const down = trace.turns.find((turn) => /Cannot reach Ollama|had not begun to answer|is not available: run/.test(turn.error ?? ''));
     if (down) throw new Error(down.error);
     // Ollama giving way part-way through (its connection dropped, its server ended) is not the model's doing.
     const broke = trace.turns.find((turn) => OLLAMA_GAVE_WAY.test(turn.error ?? ''));

@@ -5,7 +5,7 @@ import { createConversation } from './conversation.js';
 import { openDb } from './db.js';
 import { createJackett } from './jackett.js';
 import { createNews } from './news.js';
-import { createOllama } from './ollama.js';
+import { createOllamaChain } from './ollama.js';
 import { createPlex } from './plex.js';
 import { createQbittorrent } from './qbittorrent.js';
 import { createApp } from './routes.js';
@@ -17,7 +17,7 @@ import { createUpkeep } from './upkeep.js';
 export function build(config) {
   const db = openDb(config.dbFile);
   const auth = createAuth(db, config);
-  const ollama = createOllama(config.ollama);
+  const ollama = createOllamaChain(config.ollama);
   const jackett = createJackett(config.jackett);
   const qbit = createQbittorrent(config.qbit);
   const plex = createPlex(config.plex);
@@ -31,6 +31,7 @@ export function build(config) {
     has: () => ({
       catalogue: catalogue.enabled,
       personalities: settings.personalities().length > 0,
+      backup: ollama.backups.length > 0,
       // It takes Plex to correct and the catalogue to know what is right.
       matches: plex.enabled && catalogue.enabled && settings.upkeep().fixMatches,
     }),

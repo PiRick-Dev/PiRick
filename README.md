@@ -128,6 +128,30 @@ The URLs in `.env` are used from inside the PiRick container.
 
 On Linux, Ollama listens only on `127.0.0.1` by default, where containers cannot reach it. Ollama has no login of its own, so anyone who can reach its port can use it. If it runs on the same machine as PiRick, set `OLLAMA_HOST` for the Ollama service to the Docker bridge address (usually `172.17.0.1`), so only containers on that machine can reach it. If it runs on another machine it needs `OLLAMA_HOST=0.0.0.0`; add a firewall rule there that lets only the PiRick machine reach port 11434.
 
+## A backup for the AI
+
+If Ollama runs on a machine that also does other things, it will not always have room for PiRick. Give PiRick a second Ollama and it asks that one instead whenever the first is busy, switched off or failing:
+
+```
+OLLAMA_BACKUP_URL=http://<other-machine>:11434
+OLLAMA_BACKUP_MODEL=gemma4:e4b
+OLLAMA_BACKUP_THINK=false
+```
+
+Pull the model on that machine first. For more than one backup, add `OLLAMA_BACKUP_2_URL`, `OLLAMA_BACKUP_3_URL` and so on, each with its own `_MODEL`, `_THINK` and `_API_KEY`. There is no limit, and they are tried in the order of their numbers.
+
+| The first Ollama | PiRick moves on | and asks it again |
+|---|---|---|
+| Is closed, or its machine is off | Within 3 seconds | With the next message |
+| Is there, but does not begin to answer | After `OLLAMA_BUSY_SECONDS`, or three times that if it begins and does not finish | After 10 minutes |
+| Returns an error, or does not have the model | At once | After 10 minutes |
+
+- Ollama cannot tell that its machine is busy with something else: it accepts the request and leaves it waiting. If you know the machine is about to be busy, stop Ollama there. PiRick then moves on in seconds, and the model's memory is free for the other work.
+- A machine without a graphics card can stand in, but slowly: a request can take a few minutes. PiRick tells the person so, and the answer is in the chat even if they close the page meanwhile.
+- The last Ollama in the list gets the whole of `OLLAMA_TIMEOUT_SECONDS`, since there is nothing left to try after it.
+- **Admin > Connections** lists each backup, and says when one was last passed over and why. The log has a line, `ai host skipped`, each time.
+- What people ask, and the recent chat, go to whichever Ollama answers. Keep that in mind before giving the address of one that is not yours.
+
 ## The image: updates, versions and stack managers
 
 `docker-compose.yml` runs `ghcr.io/pirick-dev/pirick:latest`. GitHub builds that image from the `main` branch, for x86-64 and ARM64, each time something is merged into it.
@@ -511,6 +535,9 @@ Connection settings are environment variables in `.env`. Restart with `docker co
 | `OLLAMA_KEEP_ALIVE` | How long Ollama keeps the model loaded, e.g. `30m` | Ollama's default |
 | `OLLAMA_API_KEY` | Bearer token, if your Ollama needs one | none |
 | `OLLAMA_TIMEOUT_SECONDS` | Give up on a reply after this long | `300` |
+| `OLLAMA_BACKUP_URL` | Another Ollama to ask when the first is busy, off or failing. Add `OLLAMA_BACKUP_2_URL` and so on for more. Optional: see "A backup for the AI" | none |
+| `OLLAMA_BACKUP_MODEL`, `OLLAMA_BACKUP_THINK`, `OLLAMA_BACKUP_API_KEY` | As the settings above, for the backup | the same model, the model's default, none |
+| `OLLAMA_BUSY_SECONDS` | With a backup, how long an Ollama may take to begin an answer before the next is asked. Must be longer than the model takes to load | `30` |
 | `JACKETT_URL` | Jackett address | `http://host.docker.internal:9117` |
 | `JACKETT_API_KEY` | From the top right of the Jackett dashboard | none (required) |
 | `JACKETT_INDEXER` | `all`, or one indexer's id | `all` |
@@ -575,6 +602,7 @@ The database (accounts and what each person has chosen, sessions, chat history, 
 |---|---|
 | Ollama: "model … is not pulled" | Run `ollama pull <model>` on the Ollama machine. |
 | "Cannot reach … (ECONNREFUSED)" | Wrong URL, or the service only listens on `127.0.0.1`. See "Reaching your other services". |
+| Ollama "took the request but had not begun to answer" | Its machine is busy with something else, or the model is too big for it. See "A backup for the AI". |
 | Jackett: "rejected the API key" or "did not return search results" | `JACKETT_API_KEY` or `JACKETT_URL` is wrong. |
 | qBittorrent: "rejected the login" | Wrong `QBIT_USERNAME` / `QBIT_PASSWORD`. |
 | qBittorrent: "temporarily banned" | Too many failed logins. Fix the password, then wait or restart qBittorrent. |
