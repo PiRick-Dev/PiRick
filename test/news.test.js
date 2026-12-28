@@ -7,7 +7,7 @@ const { openDb } = await import('../src/db.js');
 const { MAX_NEWS, NEWS, createNews } = await import('../src/news.js');
 const { createWorld } = await import('../bench/world.js');
 
-const EVERYTHING = { catalogue: true, personalities: true, matches: true };
+const EVERYTHING = { catalogue: true, personalities: true, backup: true, matches: true };
 
 function person(db, username, role = 'user') {
   const { lastInsertRowid } = db.prepare("INSERT INTO users (username, password_hash, role, created_at) VALUES (?, 'none', ?, ?)").run(username, role, Date.now());
@@ -119,12 +119,13 @@ test('PiRick’s own list is numbered in order and says only what this PiRick ha
   assert.deepEqual(toldNext(EVERYTHING), [
     'PiRick has a tidier Downloads panel. A show is one line that opens to its episodes, what needs a look comes first, and finished downloads are folded away at the bottom.',
     'PiRick now looks inside each download as it starts. One that turns out to hold a program, or nothing that can be played, is removed and another copy fetched in its place, and you are told when that happens.',
+    'PiRick has a backup for when its usual computer is busy, so it can still answer you then. An answer from the backup can take a few minutes. You do not have to keep the page open: it will be in the chat when you come back.',
   ]);
   // How to switch that off is for whoever can.
   const db = openDb(':memory:');
   const root = person(db, 'root', 'admin');
   const forAdmin = createNews({ db, has: () => EVERYTHING });
-  forAdmin.heard(root, [1, 2, 3, 5, 6]);
+  forAdmin.heard(root, [1, 2, 3, 5, 6, 7]);
   assert.deepEqual(texts(forAdmin, root), ['PiRick now corrects a wrong match in Plex by itself, for films and shows it has just added and for nothing that was in Plex before. To switch that off, open Admin, then Upkeep.']);
   // Without Plex, or with the correcting switched off, there is nothing to tell of it.
   assert.equal(told({ catalogue: true, personalities: true, matches: false }).length, 3);

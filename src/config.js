@@ -38,12 +38,53 @@ function oneOf(env, name, fallback, allowed) {
 }
 
 // Empty leaves thinking to the model. Some models take on or off, others a level.
-function think(env) {
-  const raw = text(env, 'OLLAMA_THINK').toLowerCase();
+function think(env, name) {
+  const raw = text(env, name).toLowerCase();
   if (!raw) return undefined;
   if (raw === 'true' || raw === 'false') return raw === 'true';
   if (['low', 'medium', 'high'].includes(raw)) return raw;
-  throw new Error(`OLLAMA_THINK must be empty, true, false, low, medium or high (got "${raw}")`);
+  throw new Error(`${name} must be empty, true, false, low, medium or high (got "${raw}")`);
+}
+
+/**
+ * The Ollamas that stand in for the usual one, in the order of their numbers:
+ * OLLAMA_BACKUP_URL, then OLLAMA_BACKUP_2_URL, OLLAMA_BACKUP_3_URL and so on.
+ * The model is the usual one unless another is named. The context window, the
+ * time limit and how long a model stays loaded are the same for all of them.
+ */
+function backups(env, usual) {
+  const numbers = new Map();
+  for (const name of Object.keys(env)) {
+    const [, prefix, number] = /^(OLLAMA_BACKUP(?:_(\d+))?)_(?:URL|MODEL|API_KEY|THINK)$/.exec(name) ?? [];
+    if (prefix && text(env, name)) numbers.set(prefix, Number(number ?? 1));
+  }
+  return [...numbers]
+    .sort(([, a], [, b]) => a - b)
+    .map(([prefix]) => {
+      if (!text(env, `${prefix}_URL`)) throw new Error(`${prefix}_URL is needed too: other ${prefix} settings are filled in`);
+      return {
+        ...usual,
+        prefix,
+        url: baseUrl(env, `${prefix}_URL`),
+        model: text(env, `${prefix}_MODEL`, usual.model),
+        // Never the usual one's key, which is not for another address to see.
+        apiKey: text(env, `${prefix}_API_KEY`),
+        think: think(env, `${prefix}_THINK`),
+      };
+    });
+}
+
+function ollama(env) {
+  const usual = {
+    url: baseUrl(env, 'OLLAMA_URL', 'http://host.docker.internal:11434'),
+    model: text(env, 'OLLAMA_MODEL', 'gemma4:e4b'),
+    apiKey: text(env, 'OLLAMA_API_KEY'),
+    numCtx: integer(env, 'OLLAMA_NUM_CTX', 8192, 2048, 262144),
+    think: think(env, 'OLLAMA_THINK'),
+    keepAlive: text(env, 'OLLAMA_KEEP_ALIVE'),
+    timeoutMs: integer(env, 'OLLAMA_TIMEOUT_SECONDS', 300, 10, 3600) * 1000,
+  };
+  return { ...usual, busyMs: integer(env, 'OLLAMA_BUSY_SECONDS', 30, 5, 3600) * 1000, backups: backups(env, usual) };
 }
 
 // Empty leaves PiRick without Plex, which is how it ran before it could talk to it.
@@ -98,15 +139,7 @@ export function loadConfig(env = process.env) {
       // Passwords are taken verbatim: leading or trailing spaces may be intentional.
       password: env.ADMIN_PASSWORD ?? '',
     },
-    ollama: {
-      url: baseUrl(env, 'OLLAMA_URL', 'http://host.docker.internal:11434'),
-      model: text(env, 'OLLAMA_MODEL', 'gemma4:e4b'),
-      apiKey: text(env, 'OLLAMA_API_KEY'),
-      numCtx: integer(env, 'OLLAMA_NUM_CTX', 8192, 2048, 262144),
-      think: think(env),
-      keepAlive: text(env, 'OLLAMA_KEEP_ALIVE'),
-      timeoutMs: integer(env, 'OLLAMA_TIMEOUT_SECONDS', 300, 10, 3600) * 1000,
-    },
+    ollama: ollama(env),
     jackett: {
       url: baseUrl(env, 'JACKETT_URL', 'http://host.docker.internal:9117'),
       apiKey: text(env, 'JACKETT_API_KEY'),

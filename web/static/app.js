@@ -555,8 +555,14 @@ async function loadStatus() {
   list.replaceChildren(h('li', {}, 'Checking…'));
   try {
     const status = await api('/api/admin/status');
+    const line = (label, one) => h('li', { class: statusTone(one) }, h('strong', {}, label), h('span', {}, one.detail));
+    const backups = status.ollamaBackups ?? [];
     list.replaceChildren(
-      ...SERVICES.map(([key, label]) => h('li', { class: statusTone(status[key]) }, h('strong', {}, label), h('span', {}, status[key].detail))),
+      ...SERVICES.flatMap(([key, label]) => [
+        line(label, status[key]),
+        // What stands in for the AI comes right after it.
+        ...(key === 'ollama' ? backups.map((one, i) => line(backups.length > 1 ? `Backup AI ${i + 1}` : 'Backup AI', one)) : []),
+      ]),
     );
     // The catalogue's sources ask to be credited wherever they are in use.
     $('#catalogue-credit').hidden = Boolean(status.catalogue.off);
